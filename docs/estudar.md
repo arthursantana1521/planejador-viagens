@@ -87,6 +87,68 @@ Status: ⬜ não estudado · 🟨 estudando · ✅ entendi
 - **Onde:** `banco/testes/teste_regras_ddl.sql`.
 - **Estudar:** diferença entre o motor PL/SQL e o motor SQL ("context switch"); funções em package (essas podem ser usadas em SQL) e a cláusula `WITH FUNCTION`.
 
+## Banco (Etapa 3 — package, auditoria e carga)
+
+### ⬜ Packages PL/SQL (especificação e corpo)
+- **O que é:** agrupa procedures, funções, tipos e constantes. A *especificação* é a parte pública (o "contrato"); o *corpo* é a implementação, e o que só existe nele é privado.
+- **Por quê:** `PKG_GASTOS` expõe só `REGISTRAR_GASTO`, `ATUALIZAR_GASTO`, `VALIDAR_DIVISAO` e `ACERTO_DE_CONTAS`; as rotinas de gravação de divisão ficam escondidas no corpo.
+- **Onde:** `banco/04_pkg_gastos.sql`, `banco/05_auditoria.sql`.
+- **Estudar:** spec x body, parâmetros `IN`/`OUT`, `%TYPE`, por que recompilar o corpo não invalida quem chama.
+
+### ⬜ SAVEPOINT e ROLLBACK TO SAVEPOINT
+- **O que é:** um ponto de marcação dentro da transação; dá pra desfazer só o que veio depois dele.
+- **Por quê:** se a divisão de um gasto falhar, o package desfaz o gasto e a divisão sem desfazer o resto da transação de quem chamou.
+- **Onde:** `REGISTRAR_GASTO` e `ATUALIZAR_GASTO`.
+- **Estudar:** transação no Oracle, por que packages normalmente não fazem COMMIT, como isso conversa com o `@Transactional` do Spring.
+
+### ⬜ JSON no Oracle: `JSON_TABLE`, `JSON_OBJECT`, `JSON_VALUE`, `JSON_OBJECT_T`/`JSON_ARRAY_T`
+- **O que é:** `JSON_TABLE` transforma JSON em linhas e colunas; `JSON_OBJECT` monta JSON em SQL; `JSON_VALUE` lê um campo; `JSON_OBJECT_T`/`JSON_ARRAY_T` montam JSON em PL/SQL.
+- **Por quê:** receber a divisão do gasto do Java, guardar o estado anterior na auditoria e devolver o acerto de contas.
+- **Onde:** `04_pkg_gastos.sql`, `05_auditoria.sql`, testes.
+- **Estudar:** sintaxe de path (`$[*]`, `$.campo`), comportamento em JSON inválido (`NULL ON ERROR` x `ERROR ON ERROR`).
+
+### ⬜ `BULK COLLECT` e coleções de registros
+- **O que é:** carrega o resultado de um SELECT inteiro numa coleção PL/SQL de uma vez (em vez de linha a linha).
+- **Por quê:** o acerto de contas carrega credores e devedores em listas e anda por elas com dois índices.
+- **Onde:** `GRAVAR_IGUALITARIA` e `ACERTO_DE_CONTAS`.
+- **Estudar:** `TYPE ... IS RECORD`, `TABLE OF`, `FORALL`, cuidado com memória em consultas grandes (`LIMIT`).
+
+### ⬜ Algoritmo guloso de acerto de contas
+- **O que é:** a cada passo, casa o maior devedor com o maior credor e transfere o menor dos dois valores; quem zera sai da lista.
+- **Por quê:** transforma os saldos em uma lista curta de "fulano paga X para ciclano".
+- **Onde:** `PKG_GASTOS.ACERTO_DE_CONTAS`.
+- **Estudar:** por que gera no máximo n−1 transferências; por que achar o mínimo absoluto é um problema difícil (NP-difícil).
+
+### ⬜ Views
+- **O que é:** consulta salva com nome, usada como se fosse tabela.
+- **Por quê:** o saldo de cada participante é usado pelo package, pela API e pelo dashboard; a view centraliza a regra.
+- **Onde:** `VW_SALDO_PARTICIPANTE`.
+- **Estudar:** view x materialized view; mapear view como entidade somente leitura no JPA (`@Immutable`).
+
+### ⬜ Triggers de auditoria e predicados `INSERTING`/`UPDATING`/`DELETING`
+- **O que é:** num trigger disparado por várias operações, esses predicados dizem qual delas aconteceu.
+- **Por quê:** um trigger por tabela grava I/U/D e, em U/D, o estado anterior (`:OLD`) em JSON.
+- **Onde:** `TRG_AUD_*` em `05_auditoria.sql`.
+- **Estudar:** por que a auditoria roda na mesma transação (e quando faria sentido `PRAGMA AUTONOMOUS_TRANSACTION`); alternativas prontas do Oracle (Unified Auditing, Flashback Data Archive).
+
+### ⬜ `CLIENT_IDENTIFIER`, `DBMS_SESSION` e `SYS_CONTEXT`
+- **O que é:** um "rótulo" que a aplicação coloca na sessão do banco; `SYS_CONTEXT('USERENV', 'CLIENT_IDENTIFIER')` lê esse rótulo.
+- **Por quê:** todas as requisições usam o mesmo usuário de banco (PLANEJADOR); o rótulo diz qual usuário da aplicação fez a alteração.
+- **Onde:** `PKG_AUDITORIA`.
+- **Estudar:** pool de conexões (HikariCP) e por que é obrigatório limpar o identificador ao devolver a conexão.
+
+### ⬜ Privilégios de objeto, usuário de aplicação e *definer rights*
+- **O que é:** além dos privilégios de sistema (CREATE TABLE...), o dono pode dar privilégios por objeto (`GRANT SELECT ON GASTO TO ...`). Packages e triggers rodam, por padrão, com os direitos de quem os criou (*definer rights*), não de quem chama.
+- **Por quê:** o `PLANEJADOR_APP` só lê GASTO, mas grava gasto chamando o `PKG_GASTOS`, que roda como PLANEJADOR. Assim a regra de negócio vira uma "porta única" garantida pelo banco.
+- **Onde:** `banco/06_permissoes_app.sql`, `banco/testes/teste_permissoes_app.sql`.
+- **Estudar:** `AUTHID DEFINER` x `AUTHID CURRENT_USER`; `ALTER SESSION SET CURRENT_SCHEMA`; sinônimos; por que SQL estático sem permissão nem compila (e o teste usa `EXECUTE IMMEDIATE`); DDL faz COMMIT implícito.
+
+### ⬜ CLOB x VARCHAR2 (ORA-22848)
+- **O que é:** CLOB guarda texto grande (até terabytes); VARCHAR2 vai até 4000 bytes em SQL (32767 em PL/SQL). Funções como `SUBSTR`/`LTRIM` aplicadas num CLOB devolvem CLOB, e em SQL um CLOB não pode ser comparado com `=`, usado em `ORDER BY`, `GROUP BY` etc.
+- **Por quê:** foi o segundo erro da IA (ver README, "Onde a IA errou"). A divisão do gasto chega como CLOB para não ter limite de tamanho.
+- **Onde:** `VALIDAR_JSON_DIVISAO` em `banco/04_pkg_gastos.sql`.
+- **Estudar:** `DBMS_LOB.SUBSTR`, `DBMS_LOB.COMPARE`, `TO_CHAR` em CLOB, quando usar CLOB x VARCHAR2.
+
 ## Administração e scripts
 
 ### ⬜ Usuário com privilégio mínimo, quota e PDB

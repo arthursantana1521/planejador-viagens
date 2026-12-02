@@ -69,10 +69,19 @@ Mostrar que o autor sabe **construir software usando IA** (Claude Code) de forma
 - Nomes de tabelas, colunas e objetos em português, **maiúsculos, sem aspas e sem acento**.
 - IDs com `GENERATED ALWAYS AS IDENTITY`.
 - Prefixos: `PK_`, `FK_`, `UK_`, `CK_` (constraints), `IX_`/`UX_` (índices), `TRG_` (triggers).
-- Scripts em `banco/` numerados na ordem de execução. `00_criar_usuario.sql` roda como SYSTEM; o resto roda como o usuário do projeto (`PLANEJADOR`), via `instalar.sql`.
-- Usuário do projeto com privilégio mínimo (sem DBA): CREATE SESSION, TABLE, SEQUENCE, VIEW, PROCEDURE, TRIGGER e quota no tablespace.
+- Scripts em `banco/` numerados na ordem de execução. `00_criar_usuario.sql` roda como SYSTEM; o resto roda como o dono do schema (`PLANEJADOR`), via `instalar.sql`.
+- Dois usuários, ambos com privilégio mínimo (sem DBA):
+  - `PLANEJADOR` (dono do schema, só scripts): CREATE SESSION, TABLE, SEQUENCE, VIEW, PROCEDURE, TRIGGER e quota no tablespace.
+  - `PLANEJADOR_APP` (usado pelo Spring Boot): só CREATE SESSION + permissões por objeto em `06_permissoes_app.sql`. Só **lê** GASTO, DIVISAO_GASTO, CATEGORIA_GASTO e AUDITORIA; grava gastos pelo `PKG_GASTOS`. Sessão com `CURRENT_SCHEMA = PLANEJADOR`.
+  - A aplicação **nunca** conecta como `PLANEJADOR`.
+- Todo objeto novo que a aplicação precise usar ganha o GRANT correspondente em `06_permissoes_app.sql` e um caso em `testes/teste_permissoes_app.sql`.
 - Script SQL não lê variável de ambiente: senha pedida com `ACCEPT ... HIDE`. Variáveis de ambiente ficam para a conexão do Spring Boot.
 - Erros de regra de negócio no banco usam `RAISE_APPLICATION_ERROR` com códigos documentados no cabeçalho do script (-20001 em diante).
+- Gastos e divisões são gravados **só** pelo `PKG_GASTOS` (registrar, atualizar, excluir) — garantido por permissão, não só por convenção. JPA mapeia GASTO/DIVISAO_GASTO como somente leitura. Divisão é passada em JSON (validado; JSON inválido = erro -20017).
+- Packages não fazem COMMIT: quem chama controla a transação.
+- Auditoria: a aplicação chama `PKG_AUDITORIA.DEFINIR_USUARIO(id)` no início de cada requisição e `LIMPAR_USUARIO` no fim.
+- Funções PL/SQL locais (declaradas dentro de um bloco) não podem ser usadas dentro de comandos SQL (PLS-00231): guardar o resultado em variável antes.
+- Todo script novo de lógica no banco ganha um teste em `banco/testes/` (formato `[OK]`/`[FALHOU]`, com ROLLBACK no final).
 
 ## Decisões
 - Dono fica em PARTICIPANTE (índice único por função garante um dono por viagem).

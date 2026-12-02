@@ -26,13 +26,22 @@ docs/       decisões técnicas e lista de estudos
 ### Scripts (`banco/`), na ordem de execução
 | Script | Roda como | O que faz |
 |---|---|---|
-| `00_criar_usuario.sql` | SYSTEM | Cria o usuário `PLANEJADOR` com privilégio mínimo (pede a senha) |
+| `00_criar_usuario.sql` | SYSTEM | Cria `PLANEJADOR` (dono do schema) e `PLANEJADOR_APP` (usado pela aplicação), com privilégio mínimo (pede as senhas) |
 | `01_tabelas.sql` | PLANEJADOR | Tabelas e constraints |
 | `02_indices.sql` | PLANEJADOR | Índices, regra de um dono por viagem e índice espacial |
 | `03_triggers.sql` | PLANEJADOR | Regras de datas e de horários sobrepostos |
-| `instalar.sql` | PLANEJADOR | Roda 01 → 03 em ordem e para no primeiro erro |
+| `04_pkg_gastos.sql` | PLANEJADOR | View de saldos e package de gastos (divisão, validação, "quem paga quem") |
+| `05_auditoria.sql` | PLANEJADOR | Package e triggers de auditoria |
+| `06_permissoes_app.sql` | PLANEJADOR | Permissões do `PLANEJADOR_APP` (gasto só pelo package, auditoria só leitura) |
+| `instalar.sql` | PLANEJADOR | Roda 01 → 06 em ordem e para no primeiro erro |
+| `07_carga_exemplo.sql` | PLANEJADOR | Dados de exemplo (opcional, depois do `instalar.sql`) |
 | `99_remover.sql` | PLANEJADOR | Apaga todos os objetos (para recriar do zero) |
-| `testes/teste_regras_ddl.sql` | PLANEJADOR | 18 testes das regras do banco (desfaz tudo no final) |
+| `testes/teste_regras_ddl.sql` | PLANEJADOR | 18 testes das regras do DDL |
+| `testes/teste_pkg_gastos.sql` | PLANEJADOR | 22 testes do package de gastos |
+| `testes/teste_auditoria.sql` | PLANEJADOR | 8 testes da auditoria |
+| `testes/teste_permissoes_app.sql` | **PLANEJADOR_APP** | 19 testes do que a aplicação pode e não pode fazer (depois da carga) |
+
+Os testes criam os próprios dados e desfazem tudo no final (`ROLLBACK`).
 
 ### Como rodar
 ```bash
@@ -43,7 +52,12 @@ sql system@localhost:1521/FREEPDB1 @00_criar_usuario.sql
 
 # 2. Criar os objetos
 sql planejador@localhost:1521/FREEPDB1 @instalar.sql
+
+# 3. (Opcional) Carregar os dados de exemplo
+sql planejador@localhost:1521/FREEPDB1 @07_carga_exemplo.sql
 ```
+
+**Dois usuários de banco:** `PLANEJADOR` é o dono das tabelas e só é usado pelos scripts. A aplicação conecta como `PLANEJADOR_APP`, que não consegue alterar estrutura, gravar gasto sem passar pelo package nem mexer na auditoria.
 Para recriar do zero: rode `@99_remover.sql` e depois `@instalar.sql` de novo.
 
 **Pelo SQL Developer:** crie uma conexão para `system` e outra para `planejador` (host `localhost`, porta `1521`, **nome do serviço** `FREEPDB1`). Abra cada script por *Arquivo → Abrir*, escolha a conexão indicada na tabela e rode com **F5** (Executar Script).
@@ -51,8 +65,16 @@ Para recriar do zero: rode `@99_remover.sql` e depois `@instalar.sql` de novo.
 ### Testes do banco
 ```bash
 sql planejador@localhost:1521/FREEPDB1 @testes/teste_regras_ddl.sql
+sql planejador@localhost:1521/FREEPDB1 @testes/teste_pkg_gastos.sql
+sql planejador@localhost:1521/FREEPDB1 @testes/teste_auditoria.sql
+sql planejador_app@localhost:1521/FREEPDB1 @testes/teste_permissoes_app.sql
 ```
-Verifica: dono único por viagem, atividades sem sobreposição e dentro das datas, gasto dentro das datas, pagador participante da viagem, alteração de datas da viagem protegida, CHECKs, busca espacial e exclusão em cascata. Resultado esperado: `18 OK, 0 falha(s)`.
+- **Regras do DDL:** dono único por viagem, atividades sem sobreposição e dentro das datas, gasto dentro das datas, pagador participante da viagem, alteração de datas da viagem protegida, CHECKs, busca espacial e exclusão em cascata.
+- **Package de gastos:** divisão igualitária (com centavos) e personalizada, validações, tudo-ou-nada com savepoint, atualização, saldos e acerto de contas.
+- **Auditoria:** I/U/D com estado anterior em JSON, usuário da aplicação, chaves compostas, cascata e rollback.
+- **Permissões da aplicação:** `PLANEJADOR_APP` é barrado ao apagar/alterar tabelas, gravar gasto direto e mexer na auditoria; e consegue usar tudo o que a API vai precisar.
+
+Cada script termina com `N OK, 0 falha(s)`.
 
 > Senhas nunca ficam nos scripts nem no repositório: os scripts pedem na hora, e a aplicação Spring Boot vai ler a conexão de variáveis de ambiente.
 
@@ -65,3 +87,5 @@ Esta seção será detalhada ao longo do projeto (o que a IA fez, o que revisei,
 | Etapa | Erro | Como foi percebido | Correção |
 |---|---|---|---|
 | Banco — testes | O script de teste chamava uma função PL/SQL local (`PONTO`) dentro de comandos SQL, o que o Oracle não permite (`PLS-00231`). | Ao rodar o script no SQL Developer, o bloco não compilou. | O resultado da função passou a ser guardado em variáveis antes de ser usado no SQL. |
+| Banco — package de gastos | A validação do JSON comparava um CLOB com `=` dentro de um comando SQL, o que o Oracle não permite (`ORA-22848`); o corpo do `PKG_GASTOS` ficou inválido. | A checagem de objetos inválidos no fim do `instalar.sql` parou a instalação. | A comparação foi para o PL/SQL usando `DBMS_LOB.SUBSTR`, que devolve VARCHAR2. |
+| Banco — teste de permissões | O teste esperava o erro clássico de falta de permissão (`ORA-01031`), mas o Oracle 23ai/26ai usa um erro novo e mais específico (`ORA-41900`). 8 testes marcaram falha, embora o banco tivesse barrado tudo corretamente. | Lendo a mensagem de cada `[FALHOU]`: o erro era justamente "falta o privilégio". | O teste passou a aceitar também o `ORA-41900`. Lição: um teste que falha nem sempre é o código que está errado — às vezes é a expectativa do teste. |

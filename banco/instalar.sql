@@ -19,6 +19,15 @@ PROMPT === 02 - Indices ===
 PROMPT === 03 - Triggers ===
 @@03_triggers.sql
 
+PROMPT === 04 - Package de gastos ===
+@@04_pkg_gastos.sql
+
+PROMPT === 05 - Auditoria ===
+@@05_auditoria.sql
+
+PROMPT === 06 - Permissoes do usuario da aplicacao ===
+@@06_permissoes_app.sql
+
 -- Trigger/procedure com erro de compilação não dispara WHENEVER SQLERROR
 -- (é só um aviso). Esta checagem transforma isso em falha.
 PROMPT === Verificando objetos invalidos ===

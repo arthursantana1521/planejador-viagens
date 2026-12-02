@@ -77,3 +77,45 @@ Formato: data — decisão — por quê.
 ### D20 — E-mail sempre em minúsculas
 **O quê:** `CHECK (EMAIL = LOWER(EMAIL))` + `UNIQUE (EMAIL)`; a aplicação normaliza antes de gravar.
 **Por quê:** evita contas duplicadas como `Ana@x.com` e `ana@x.com` sem precisar de índice por função, e mantém o mapeamento JPA simples.
+
+## 02/12/2026 — Package de gastos, auditoria e carga (Etapa 3)
+
+### D21 — Ordem dos scripts: package → auditoria → carga
+**O quê:** `04_pkg_gastos.sql`, `05_auditoria.sql`, `06_permissoes_app.sql` (no `instalar.sql`) e `07_carga_exemplo.sql` (separado).
+**Por quê:** a carga grava os gastos pelo package (e assim também o testa); a auditoria já registra os dados de exemplo. A carga fica fora do `instalar.sql` para dar pra criar o schema vazio (ex.: testes).
+
+### D22 — Gastos e divisões gravados só pelo PKG_GASTOS
+**O quê:** `REGISTRAR_GASTO` e `ATUALIZAR_GASTO` gravam o gasto e a divisão juntos e validam: soma das partes = valor, todos participam da viagem, sem usuário repetido, no máximo 2 casas decimais.
+**Por quê:** a regra "soma = valor" envolve várias linhas de duas tabelas — não dá pra garantir com constraint. Para não depender de disciplina, o usuário da aplicação **não tem permissão** de gravar nessas tabelas (ver D29); só o dono do schema conseguiria burlar, e ele não é usado pela aplicação.
+
+### D23 — Divisão recebida em JSON
+**O quê:** igualitária: `[1, 2, 3]` (ou NULL = todos os participantes); personalizada: `[{"idUsuario": 1, "valor": 30.00}]`. Lido com `JSON_TABLE`.
+**Por quê:** passar listas do Java para PL/SQL exigiria tipos SQL (`CREATE TYPE`, privilégio que o usuário não tem) ou APIs específicas do driver Oracle. JSON é texto: simples no Java, sem privilégio extra, e o formato é o mesmo que a API REST vai receber. Não há risco de injeção: o JSON é sempre parâmetro, nunca vira SQL dinâmico.
+**Endurecimento:** por padrão `JSON_TABLE` transforma JSON inválido em "nenhuma linha" sem avisar. O package valida antes (`IS JSON`, precisa ser lista, cada item com os campos numéricos esperados) e rejeita com o erro -20017.
+
+### D24 — Centavos da divisão igualitária
+**O quê:** cada um recebe o valor truncado em 2 casas; os centavos que sobram vão, um a um, para os participantes de menor ID. Partes que ficariam zeradas não são gravadas.
+**Por quê:** 100/3 precisa virar 33,34 + 33,33 + 33,33 (soma exata). A regra é determinística, então o mesmo gasto sempre gera a mesma divisão.
+
+### D25 — Package não faz COMMIT; usa SAVEPOINT
+**O quê:** quem chama controla a transação. Se a divisão falhar, o package desfaz só o que ele fez (`ROLLBACK TO SAVEPOINT`) e relança o erro.
+**Por quê:** o Spring (`@Transactional`) precisa decidir quando confirmar; um COMMIT escondido no package quebraria isso. O savepoint garante "tudo ou nada" para o gasto mesmo se o chamador não fizer rollback.
+
+### D26 — Saldo em view, "quem paga quem" no package
+**O quê:** `VW_SALDO_PARTICIPANTE` (pago, devido, saldo). `PKG_GASTOS.ACERTO_DE_CONTAS` devolve JSON com as transferências, usando algoritmo guloso (maior devedor paga ao maior credor).
+**Por quê:** saldo é consulta pura — view é simples de usar no Java e em relatórios. O acerto é um algoritmo (laço), então fica em PL/SQL. O guloso gera no máximo n−1 transferências; não garante o mínimo absoluto (problema difícil), mas é o padrão de apps como Splitwise no modo simples.
+
+### D27 — Auditoria por trigger, com usuário via CLIENT_IDENTIFIER
+**O quê:** triggers `TRG_AUD_*` em VIAGEM, PARTICIPANTE, ATIVIDADE, GASTO e DIVISAO_GASTO. O usuário vem de `PKG_AUDITORIA.DEFINIR_USUARIO` (grava no `CLIENT_IDENTIFIER` da sessão). Mesma transação da alteração.
+**Por quê:** o banco não sabe quem é o usuário da aplicação (todos conectam como PLANEJADOR); o identificador da sessão é o jeito padrão do Oracle de passar isso. O Java precisa **definir no início e limpar no fim** de cada requisição, por causa do pool de conexões. USUARIO fica fora (não copiar `SENHA_HASH`); PONTO_INTERESSE e CATEGORIA_GASTO são cadastros compartilhados.
+
+### D28 — Carga de exemplo sem senha utilizável
+**O quê:** usuários fictícios (`@example.com`) com `SENHA_HASH = 'SEM_SENHA_DEFINIDA'`.
+**Por quê:** opção mais segura — nenhum hash de senha no repositório (até o hash de uma senha de demo fraca pode ser quebrado). Como a demo terá login (senha de demonstração documentada ou cadastro pela API) será decidido na etapa do back-end. Coordenadas dos pontos de interesse são aproximadas.
+
+### D29 — Usuário separado para a aplicação (PLANEJADOR_APP)
+**O quê:** `PLANEJADOR` é o dono do schema e só roda scripts. O Spring Boot conecta como `PLANEJADOR_APP`, que tem só CREATE SESSION + permissões por objeto (`06_permissoes_app.sql`):
+- leitura e escrita em USUARIO, VIAGEM, PARTICIPANTE, PONTO_INTERESSE, ATIVIDADE;
+- **só leitura** em GASTO, DIVISAO_GASTO, CATEGORIA_GASTO, AUDITORIA e na view de saldos;
+- EXECUTE em PKG_GASTOS (registrar, atualizar, **excluir** gasto) e PKG_AUDITORIA.
+**Por quê:** se a credencial da aplicação vazar (ou houver SQL injection), o atacante não consegue apagar tabelas, forjar/apagar auditoria nem gravar gasto com divisão inconsistente. Funciona porque packages e triggers rodam com os direitos do dono (*definer rights*). Custo: o Spring precisa usar `CURRENT_SCHEMA = PLANEJADOR` e mapear GASTO/DIVISAO_GASTO como somente leitura. Verificado por `testes/teste_permissoes_app.sql`.
