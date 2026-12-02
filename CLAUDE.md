@@ -56,12 +56,23 @@ Mostrar que o autor sabe **construir software usando IA** (Claude Code) de forma
 | USUARIO | id, nome, email (único), senha_hash (BCrypt), criado_em |
 | VIAGEM | id, titulo, descricao, data_inicio, data_fim, orcamento, status, criado_em |
 | PARTICIPANTE | id_viagem, id_usuario, papel (DONO/EDITOR/CONVIDADO), entrou_em |
-| LOCAL | id, nome, categoria, endereco, cidade, pais, localizacao (SDO_GEOMETRY) |
-| ATIVIDADE | id, id_viagem, id_local (opcional), titulo, inicio, fim, observacao |
+| PONTO_INTERESSE | id, nome, categoria, endereco, cidade, pais, localizacao (SDO_GEOMETRY) |
+| ATIVIDADE | id, id_viagem, id_ponto_interesse (opcional), titulo, inicio, fim, observacao |
 | CATEGORIA_GASTO | id, nome |
 | GASTO | id, id_viagem, id_pagador, id_categoria, descricao, valor, data_gasto |
 | DIVISAO_GASTO | id_gasto, id_usuario, valor_parte |
 | AUDITORIA | id, tabela, id_registro, operacao, id_usuario, data_hora, dados_anteriores |
+
+`LOCAL` foi renomeada para `PONTO_INTERESSE` (LOCAL é palavra-chave do Oracle).
+
+## Convenções do banco
+- Nomes de tabelas, colunas e objetos em português, **maiúsculos, sem aspas e sem acento**.
+- IDs com `GENERATED ALWAYS AS IDENTITY`.
+- Prefixos: `PK_`, `FK_`, `UK_`, `CK_` (constraints), `IX_`/`UX_` (índices), `TRG_` (triggers).
+- Scripts em `banco/` numerados na ordem de execução. `00_criar_usuario.sql` roda como SYSTEM; o resto roda como o usuário do projeto (`PLANEJADOR`), via `instalar.sql`.
+- Usuário do projeto com privilégio mínimo (sem DBA): CREATE SESSION, TABLE, SEQUENCE, VIEW, PROCEDURE, TRIGGER e quota no tablespace.
+- Script SQL não lê variável de ambiente: senha pedida com `ACCEPT ... HIDE`. Variáveis de ambiente ficam para a conexão do Spring Boot.
+- Erros de regra de negócio no banco usam `RAISE_APPLICATION_ERROR` com códigos documentados no cabeçalho do script (-20001 em diante).
 
 ## Decisões
 - Dono fica em PARTICIPANTE (índice único por função garante um dono por viagem).

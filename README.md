@@ -17,7 +17,51 @@ frontend/   aplicação React
 docs/       decisões técnicas e lista de estudos
 ```
 
+## Banco de dados
+
+### Pré-requisitos
+- [Oracle AI Database Free](https://www.oracle.com/database/free/) rodando localmente (PDB padrão `FREEPDB1`)
+- SQLcl (`sql`) ou SQL*Plus (`sqlplus`) — ambos vêm com o Oracle Free
+
+### Scripts (`banco/`), na ordem de execução
+| Script | Roda como | O que faz |
+|---|---|---|
+| `00_criar_usuario.sql` | SYSTEM | Cria o usuário `PLANEJADOR` com privilégio mínimo (pede a senha) |
+| `01_tabelas.sql` | PLANEJADOR | Tabelas e constraints |
+| `02_indices.sql` | PLANEJADOR | Índices, regra de um dono por viagem e índice espacial |
+| `03_triggers.sql` | PLANEJADOR | Regras de datas e de horários sobrepostos |
+| `instalar.sql` | PLANEJADOR | Roda 01 → 03 em ordem e para no primeiro erro |
+| `99_remover.sql` | PLANEJADOR | Apaga todos os objetos (para recriar do zero) |
+| `testes/teste_regras_ddl.sql` | PLANEJADOR | 18 testes das regras do banco (desfaz tudo no final) |
+
+### Como rodar
+```bash
+cd banco
+
+# 1. Criar o usuário (uma vez só). Pede a senha do SYSTEM e depois a senha do novo usuário.
+sql system@localhost:1521/FREEPDB1 @00_criar_usuario.sql
+
+# 2. Criar os objetos
+sql planejador@localhost:1521/FREEPDB1 @instalar.sql
+```
+Para recriar do zero: rode `@99_remover.sql` e depois `@instalar.sql` de novo.
+
+**Pelo SQL Developer:** crie uma conexão para `system` e outra para `planejador` (host `localhost`, porta `1521`, **nome do serviço** `FREEPDB1`). Abra cada script por *Arquivo → Abrir*, escolha a conexão indicada na tabela e rode com **F5** (Executar Script).
+
+### Testes do banco
+```bash
+sql planejador@localhost:1521/FREEPDB1 @testes/teste_regras_ddl.sql
+```
+Verifica: dono único por viagem, atividades sem sobreposição e dentro das datas, gasto dentro das datas, pagador participante da viagem, alteração de datas da viagem protegida, CHECKs, busca espacial e exclusão em cascata. Resultado esperado: `18 OK, 0 falha(s)`.
+
+> Senhas nunca ficam nos scripts nem no repositório: os scripts pedem na hora, e a aplicação Spring Boot vai ler a conexão de variáveis de ambiente.
+
 ## Como a IA foi usada
 Este projeto é construído com o Claude Code de forma conduzida: eu defino requisitos e decisões, a IA implementa, eu reviso e testo.
 O registro está em [`docs/decisoes.md`](docs/decisoes.md) e [`docs/estudar.md`](docs/estudar.md).
 Esta seção será detalhada ao longo do projeto (o que a IA fez, o que revisei, onde ela errou e como corrigi).
+
+### Onde a IA errou
+| Etapa | Erro | Como foi percebido | Correção |
+|---|---|---|---|
+| Banco — testes | O script de teste chamava uma função PL/SQL local (`PONTO`) dentro de comandos SQL, o que o Oracle não permite (`PLS-00231`). | Ao rodar o script no SQL Developer, o bloco não compilou. | O resultado da função passou a ser guardado em variáveis antes de ser usado no SQL. |
