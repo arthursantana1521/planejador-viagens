@@ -1,0 +1,40 @@
+# =============================================================================
+# Configuração da API.
+# Credenciais NUNCA ficam aqui: vêm de variáveis de ambiente ou do arquivo
+# backend/.env (fora do git). Modelo em backend/.env.exemplo.
+# =============================================================================
+
+spring:
+  application:
+    name: planejador-viagens-api
+
+  # Lê backend/.env (se existir) como arquivo de propriedades.
+  # Variáveis de ambiente de verdade têm prioridade sobre ele.
+  config:
+    import: optional:file:.env[.properties]
+
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USUARIO}
+    password: ${DB_SENHA}
+    hikari:
+      # A aplicação conecta como PLANEJADOR_APP, mas as tabelas são do schema
+      # PLANEJADOR. Cada conexão nova do pool passa a enxergar as tabelas sem prefixo.
+      connection-init-sql: ALTER SESSION SET CURRENT_SCHEMA = PLANEJADOR
+
+  jpa:
+    # Sem consultas ao banco durante a renderização da resposta (evita N+1 escondido).
+    open-in-view: false
+    hibernate:
+      # O banco é criado pelos scripts em banco/. O Hibernate só CONFERE se as
+      # entidades batem com as tabelas; nunca cria nem altera nada.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: PLANEJADOR
+
+management:
+  endpoint:
+    health:
+      # Mostra o status de cada componente (ex.: banco UP/DOWN), sem detalhes internos.
+      show-components: always

@@ -36,7 +36,7 @@ docs/       decisões técnicas e lista de estudos
 | `instalar.sql` | PLANEJADOR | Roda 01 → 06 em ordem e para no primeiro erro |
 | `07_carga_exemplo.sql` | PLANEJADOR | Dados de exemplo (opcional, depois do `instalar.sql`) |
 | `99_remover.sql` | PLANEJADOR | Apaga todos os objetos (para recriar do zero) |
-| `testes/teste_regras_ddl.sql` | PLANEJADOR | 18 testes das regras do DDL |
+| `testes/teste_regras_ddl.sql` | PLANEJADOR | 21 testes das regras do DDL |
 | `testes/teste_pkg_gastos.sql` | PLANEJADOR | 22 testes do package de gastos |
 | `testes/teste_auditoria.sql` | PLANEJADOR | 8 testes da auditoria |
 | `testes/teste_permissoes_app.sql` | **PLANEJADOR_APP** | 19 testes do que a aplicação pode e não pode fazer (depois da carga) |
@@ -77,6 +77,23 @@ sql planejador_app@localhost:1521/FREEPDB1 @testes/teste_permissoes_app.sql
 Cada script termina com `N OK, 0 falha(s)`.
 
 > Senhas nunca ficam nos scripts nem no repositório: os scripts pedem na hora, e a aplicação Spring Boot vai ler a conexão de variáveis de ambiente.
+
+## Back-end
+
+### Pré-requisitos
+- Java 25 (o Maven vem junto pelo wrapper `mvnw`)
+- Banco criado (seção anterior) e Oracle rodando
+
+### Configuração
+Copie `backend/.env.exemplo` para `backend/.env` e preencha a senha do `PLANEJADOR_APP`. O `.env` não vai para o git.
+
+### Como rodar
+```bash
+cd backend
+mvnw.cmd test              # testes (os de integração precisam do Oracle)
+mvnw.cmd spring-boot:run   # sobe a API em http://localhost:8080
+```
+Para conferir: abra http://localhost:8080/actuator/health — deve mostrar `"status":"UP"` e o banco (`db`) como `UP`.
 
 ## Como a IA foi usada
 Este projeto é construído com o Claude Code de forma conduzida: eu defino requisitos e decisões, a IA implementa, eu reviso e testo.

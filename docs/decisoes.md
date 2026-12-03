@@ -111,7 +111,7 @@ Formato: data — decisão — por quê.
 
 ### D28 — Carga de exemplo sem senha utilizável
 **O quê:** usuários fictícios (`@example.com`) com `SENHA_HASH = 'SEM_SENHA_DEFINIDA'`.
-**Por quê:** opção mais segura — nenhum hash de senha no repositório (até o hash de uma senha de demo fraca pode ser quebrado). Como a demo terá login (senha de demonstração documentada ou cadastro pela API) será decidido na etapa do back-end. Coordenadas dos pontos de interesse são aproximadas.
+**Por quê:** opção mais segura — nenhum hash de senha no repositório (até o hash de uma senha de demo fraca pode ser quebrado). Como a demo terá login: ver D30. Coordenadas dos pontos de interesse são aproximadas.
 
 ### D29 — Usuário separado para a aplicação (PLANEJADOR_APP)
 **O quê:** `PLANEJADOR` é o dono do schema e só roda scripts. O Spring Boot conecta como `PLANEJADOR_APP`, que tem só CREATE SESSION + permissões por objeto (`06_permissoes_app.sql`):
@@ -119,3 +119,27 @@ Formato: data — decisão — por quê.
 - **só leitura** em GASTO, DIVISAO_GASTO, CATEGORIA_GASTO, AUDITORIA e na view de saldos;
 - EXECUTE em PKG_GASTOS (registrar, atualizar, **excluir** gasto) e PKG_AUDITORIA.
 **Por quê:** se a credencial da aplicação vazar (ou houver SQL injection), o atacante não consegue apagar tabelas, forjar/apagar auditoria nem gravar gasto com divisão inconsistente. Funciona porque packages e triggers rodam com os direitos do dono (*definer rights*). Custo: o Spring precisa usar `CURRENT_SCHEMA = PLANEJADOR` e mapear GASTO/DIVISAO_GASTO como somente leitura. Verificado por `testes/teste_permissoes_app.sql`.
+
+## 03/12/2026 — Login e base do back-end (Etapa 4)
+
+### D30 — Login de demonstração com senha vinda de variável de ambiente
+**O quê:** os usuários da carga de exemplo recebem senha quando o Spring sobe, a partir de `DEMO_SENHA` (no `.env`); o hash BCrypt é gerado na hora e gravado no banco. Sem `DEMO_SENHA`, nada acontece.
+**Por quê:** nem a senha nem o hash vão para o repositório (substitui o "a decidir" da D28). Descartado um botão "entrar sem senha": se ficasse ligado fora da demo, qualquer pessoa entraria. Na Vercel o front roda com MSW, então lá o login é simulado.
+
+### D31 — Login com Google numa fase posterior, banco já preparado
+**O quê:** fase 1 = e-mail/senha + JWT; fase 2 = Google (front obtém o ID token, o Spring valida e emite o **mesmo** JWT). O banco já foi ajustado: `SENHA_HASH` opcional, `GOOGLE_ID` (claim `sub`) único e `CK_USUARIO_FORMA_LOGIN` (precisa de senha ou Google).
+**Por quê:** JWT com papéis bem feito vale mais que dois logins pela metade; preparar a tabela agora evita refazê-la depois. **Regra de segurança para a fase 2:** só vincular uma conta Google a um usuário existente com o mesmo e-mail se o Google informar `email_verified = true` — senão dá para sequestrar contas.
+
+### D32 — Até a primeira versão, mudanças no banco editam o DDL direto
+**O quê:** a coluna `GOOGLE_ID` entrou direto no `01_tabelas.sql`; o banco local é recriado (`99_remover` → `instalar` → carga).
+**Por quê:** não há dados reais ainda; scripts de migração (ou Flyway) só fazem sentido depois que existir um banco que não pode ser apagado.
+
+### D33 — Base do back-end
+**O quê:**
+- Spring Boot 4.2.0 (estável atual), Java 25 (LTS), Maven Wrapper (não exige Maven instalado). Pacote `br.com.planejadorviagens`.
+- Credenciais só por variável de ambiente (`DB_URL`, `DB_USUARIO`, `DB_SENHA`); para desenvolvimento, `backend/.env` (fora do git) lido via `spring.config.import`. Modelo em `backend/.env.exemplo`.
+- Conecta como `PLANEJADOR_APP`; o pool executa `ALTER SESSION SET CURRENT_SCHEMA = PLANEJADOR` em cada conexão nova, e o Hibernate usa `default_schema = PLANEJADOR`.
+- `ddl-auto: validate`: o Hibernate nunca cria nem altera tabelas; só confere se as entidades batem com o banco.
+- `open-in-view: false`; Actuator expõe só `/actuator/health`, com status dos componentes e sem detalhes internos.
+- Spring Security entra na próxima etapa, junto com o JWT (antes disso ele só bloquearia tudo com uma senha gerada).
+**Por quê:** a estrutura do banco tem dono (os scripts) e a aplicação não tem nem permissão para alterá-la (D29) — `validate` é coerente com isso e pega divergência logo ao subir.

@@ -30,8 +30,9 @@ Mostrar que o autor sabe **construir software usando IA** (Claude Code) de forma
 
 ## Stack
 - Banco: **Oracle AI Database Free**, local. Não trocar de banco.
-- Back-end: Java + Spring Boot
-- Front-end: React + Vite
+- Back-end: Java + Spring Boot — o autor usa **IntelliJ** (instruções de execução/teste do back-end devem ser pelo IntelliJ)
+- Front-end: React + Vite — o autor usa **VS Code**
+- Banco: o autor roda os scripts no **SQL Developer**
 
 ## Escopo do MVP
 **Oracle (essencial)**
@@ -53,7 +54,7 @@ Mostrar que o autor sabe **construir software usando IA** (Claude Code) de forma
 ## Modelagem (v1, validada em 02/12/2026)
 | Tabela | Campos principais |
 |---|---|
-| USUARIO | id, nome, email (único), senha_hash (BCrypt), criado_em |
+| USUARIO | id, nome, email (único), senha_hash (BCrypt, opcional), google_id (único, opcional), criado_em |
 | VIAGEM | id, titulo, descricao, data_inicio, data_fim, orcamento, status, criado_em |
 | PARTICIPANTE | id_viagem, id_usuario, papel (DONO/EDITOR/CONVIDADO), entrou_em |
 | PONTO_INTERESSE | id, nome, categoria, endereco, cidade, pais, localizacao (SDO_GEOMETRY) |
@@ -91,6 +92,13 @@ Mostrar que o autor sabe **construir software usando IA** (Claude Code) de forma
 - Moeda única (BRL) no MVP.
 
 Histórico detalhado em `docs/decisoes.md`.
+
+## Convenções do back-end
+- Spring Boot 4.2 + Java 25, Maven Wrapper (`mvnw.cmd`), pacote base `br.com.planejadorviagens`.
+- Credenciais só por variável de ambiente (`DB_URL`, `DB_USUARIO`, `DB_SENHA`, `DEMO_SENHA`); em desenvolvimento, `backend/.env` (fora do git). Todo novo parâmetro sensível entra no `backend/.env.exemplo` sem valor.
+- Conecta como `PLANEJADOR_APP`; `ddl-auto: validate` — o Hibernate nunca cria nem altera tabelas. Mudança de estrutura é sempre em `banco/`.
+- `ConexaoBancoTests` e outros testes com `@SpringBootTest` são de integração: precisam do Oracle rodando e do `.env`.
+- Login: fase 1 e-mail/senha + JWT; fase 2 Google (mesmo JWT). Ver D30/D31.
 
 ## Regras de portabilidade do banco
 - Código específico do Oracle só nos scripts `.sql`/packages, nunca espalhado no Java.

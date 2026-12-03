@@ -265,6 +265,30 @@ BEGIN
         FALHOU('18 Excluir viagem apaga participantes, atividades, gastos e divisoes', SQLERRM);
     END;
 
+    -- 19. Usuário sem nenhuma forma de login
+    BEGIN
+        INSERT INTO USUARIO (NOME, EMAIL) VALUES ('Sem login', 'semlogin@teste.com');
+        FALHOU('19 Usuario sem senha e sem Google e barrado', 'nao deu erro');
+    EXCEPTION WHEN OTHERS THEN
+        CONFERIR_ERRO('19 Usuario sem senha e sem Google e barrado', -2290, SQLCODE, SQLERRM);
+    END;
+
+    -- 20. Usuário só com Google (sem senha)
+    BEGIN
+        INSERT INTO USUARIO (NOME, EMAIL, GOOGLE_ID) VALUES ('So Google', 'google@teste.com', '1234567890');
+        OK('20 Usuario so com Google e aceito');
+    EXCEPTION WHEN OTHERS THEN
+        FALHOU('20 Usuario so com Google e aceito', SQLERRM);
+    END;
+
+    -- 21. Mesma conta Google em dois usuários
+    BEGIN
+        INSERT INTO USUARIO (NOME, EMAIL, GOOGLE_ID) VALUES ('Google 2', 'google2@teste.com', '1234567890');
+        FALHOU('21 Mesma conta Google em dois usuarios e barrada', 'nao deu erro');
+    EXCEPTION WHEN OTHERS THEN
+        CONFERIR_ERRO('21 Mesma conta Google em dois usuarios e barrada', -1, SQLCODE, SQLERRM);
+    END;
+
     ROLLBACK;
 
     DBMS_OUTPUT.PUT_LINE('--- Resultado: ' || V_ACERTOS || ' OK, ' || V_FALHAS || ' falha(s). Dados desfeitos (ROLLBACK). ---');

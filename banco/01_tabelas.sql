@@ -11,17 +11,22 @@ CREATE TABLE USUARIO (
     ID          NUMBER GENERATED ALWAYS AS IDENTITY,
     NOME        VARCHAR2(100)  NOT NULL,
     EMAIL       VARCHAR2(254)  NOT NULL,
-    SENHA_HASH  VARCHAR2(100)  NOT NULL,
+    SENHA_HASH  VARCHAR2(100),
+    GOOGLE_ID   VARCHAR2(255),
     CRIADO_EM   TIMESTAMP      DEFAULT SYSTIMESTAMP NOT NULL,
     CONSTRAINT PK_USUARIO PRIMARY KEY (ID),
     CONSTRAINT UK_USUARIO_EMAIL UNIQUE (EMAIL),
+    CONSTRAINT UK_USUARIO_GOOGLE_ID UNIQUE (GOOGLE_ID),
     -- e-mail sempre gravado em minúsculas: o UNIQUE vira case-insensitive na prática
     CONSTRAINT CK_USUARIO_EMAIL_MINUSCULO CHECK (EMAIL = LOWER(EMAIL)),
-    CONSTRAINT CK_USUARIO_EMAIL_FORMATO CHECK (REGEXP_LIKE(EMAIL, '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'))
+    CONSTRAINT CK_USUARIO_EMAIL_FORMATO CHECK (REGEXP_LIKE(EMAIL, '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$')),
+    -- todo usuário precisa de ao menos uma forma de login
+    CONSTRAINT CK_USUARIO_FORMA_LOGIN CHECK (SENHA_HASH IS NOT NULL OR GOOGLE_ID IS NOT NULL)
 );
 
 COMMENT ON TABLE  USUARIO            IS 'Usuarios do sistema.';
-COMMENT ON COLUMN USUARIO.SENHA_HASH IS 'Hash BCrypt da senha (nunca a senha em texto).';
+COMMENT ON COLUMN USUARIO.SENHA_HASH IS 'Hash BCrypt da senha (nunca a senha em texto). NULL para quem so entra pelo Google.';
+COMMENT ON COLUMN USUARIO.GOOGLE_ID  IS 'Identificador da conta Google (claim "sub" do ID token). NULL para quem so usa senha.';
 
 -- -----------------------------------------------------------------------------
 -- VIAGEM

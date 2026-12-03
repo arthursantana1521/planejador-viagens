@@ -149,6 +149,32 @@ Status: ⬜ não estudado · 🟨 estudando · ✅ entendi
 - **Onde:** `VALIDAR_JSON_DIVISAO` em `banco/04_pkg_gastos.sql`.
 - **Estudar:** `DBMS_LOB.SUBSTR`, `DBMS_LOB.COMPARE`, `TO_CHAR` em CLOB, quando usar CLOB x VARCHAR2.
 
+## Back-end (Etapa 4 — base)
+
+### ⬜ Configuração do Spring Boot (`application.yml`, variáveis de ambiente, `.env`)
+- **O que é:** o Spring junta configurações de vários lugares (arquivo, variáveis de ambiente, argumentos) com uma ordem de prioridade. `${DB_SENHA}` é trocado pelo valor da variável na hora de subir.
+- **Por quê:** a senha do banco nunca fica no código; em desenvolvimento ela vem do `backend/.env`, lido por `spring.config.import`.
+- **Onde:** `backend/src/main/resources/application.yml`, `backend/.env.exemplo`.
+- **Estudar:** ordem de precedência das propriedades no Spring Boot; perfis (`application-dev.yml`); `@ConfigurationProperties`.
+
+### ⬜ Pool de conexões (HikariCP) e `connection-init-sql`
+- **O que é:** o Spring mantém um conjunto de conexões abertas e reaproveita entre requisições. `connection-init-sql` roda uma vez em cada conexão nova do pool.
+- **Por quê:** cada conexão do `PLANEJADOR_APP` passa a enxergar as tabelas do schema `PLANEJADOR` sem prefixo.
+- **Onde:** `application.yml`.
+- **Estudar:** por que abrir conexão é caro; tamanho do pool; por que estado de sessão (como o `CLIENT_IDENTIFIER` da auditoria) precisa ser limpo antes de devolver a conexão.
+
+### ⬜ `ddl-auto: validate` e o papel do Hibernate
+- **O que é:** o Hibernate (JPA) pode criar/alterar tabelas sozinho (`create`, `update`) ou só conferir (`validate`).
+- **Por quê:** aqui a estrutura é dos scripts SQL; o Hibernate só confere e a aplicação para logo ao subir se uma entidade não bater com a tabela.
+- **Onde:** `application.yml`.
+- **Estudar:** por que `update` é perigoso em produção; Flyway/Liquibase como alternativa para versionar o banco.
+
+### ⬜ Spring Boot Actuator (`/actuator/health`)
+- **O que é:** endpoints prontos de monitoramento; o `health` diz se a aplicação e suas dependências (banco) estão de pé.
+- **Por quê:** jeito rápido de provar que a API subiu e conectou no Oracle.
+- **Onde:** `application.yml` (seção `management`).
+- **Estudar:** quais endpoints existem e por que não expor todos (`env`, `heapdump` vazam segredos).
+
 ## Administração e scripts
 
 ### ⬜ Usuário com privilégio mínimo, quota e PDB
