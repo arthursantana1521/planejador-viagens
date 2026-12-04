@@ -1,0 +1,10 @@
+# Perfil "teste" (@ActiveProfiles("teste")): usado pelos testes de integração.
+# A conexão com o banco continua vindo do backend/.env.
+# Esta chave JWT é SÓ para testes: não é usada em nenhum outro lugar.
+seguranca:
+  jwt:
+    segredo: chave-jwt-exclusiva-dos-testes-automatizados-0123456789
+
+# Testes não mexem na senha dos usuários de demonstração.
+demo:
+  senha: ""

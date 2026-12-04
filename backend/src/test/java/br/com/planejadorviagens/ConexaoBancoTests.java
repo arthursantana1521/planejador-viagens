@@ -6,12 +6,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
 
 /**
  * Teste de integração: precisa do Oracle rodando e do backend/.env preenchido.
  * Confere que a aplicação sobe e conecta do jeito combinado (D29).
  */
 @SpringBootTest
+@ActiveProfiles("teste")
 class ConexaoBancoTests {
 
     @Autowired

@@ -33,6 +33,26 @@ spring:
       hibernate:
         default_schema: PLANEJADOR
 
+  mvc:
+    problemdetails:
+      # Erros no formato padrão RFC 9457 (application/problem+json).
+      enabled: true
+
+# Token de acesso (JWT) emitido pela própria API.
+seguranca:
+  jwt:
+    # Chave secreta da assinatura (HMAC-SHA256). Mínimo de 32 caracteres.
+    # Se vazar, qualquer um consegue gerar tokens válidos: só em variável de ambiente.
+    segredo: ${JWT_SEGREDO:}
+    validade: 2h
+    emissor: planejador-viagens
+
+# Login de demonstração (D30): se DEMO_SENHA estiver definida, os usuários da
+# carga de exemplo (e-mails @example.com) recebem essa senha ao subir a API.
+demo:
+  senha: ${DEMO_SENHA:}
+  dominio-email: example.com
+
 management:
   endpoint:
     health:

@@ -143,3 +143,36 @@ Formato: data — decisão — por quê.
 - `open-in-view: false`; Actuator expõe só `/actuator/health`, com status dos componentes e sem detalhes internos.
 - Spring Security entra na próxima etapa, junto com o JWT (antes disso ele só bloquearia tudo com uma senha gerada).
 **Por quê:** a estrutura do banco tem dono (os scripts) e a aplicação não tem nem permissão para alterá-la (D29) — `validate` é coerente com isso e pega divergência logo ao subir.
+
+## 03/12/2026 — Autenticação (Etapa 5a)
+
+### D34 — JWT próprio, assinado com HMAC-SHA256
+**O quê:** a API emite o próprio token (JWT) no cadastro e no login; o Spring Security (módulo *resource server*) valida assinatura, validade e emissor em toda requisição. A chave vem de `JWT_SEGREDO` (mínimo 32 caracteres; a API não sobe sem ela). Sem sessão no servidor e sem CSRF (o token vai no cabeçalho `Authorization`, não em cookie).
+**Por quê:** HS256 com uma chave só é o mais simples quando quem emite e quem valida é a mesma aplicação. RS256 (par de chaves) só compensa quando outros serviços precisam validar o token.
+
+### D35 — Papéis por viagem NÃO vão no token
+**O quê:** o token só diz quem é o usuário (`sub` = ID, mais o e-mail). Se ele é DONO, EDITOR ou CONVIDADO é consultado em PARTICIPANTE a cada requisição (Etapa 5b).
+**Por quê:** o papel é por viagem (a mesma pessoa é dona de uma e convidada em outra) e pode mudar a qualquer momento; no token ficaria desatualizado até ele expirar.
+
+### D36 — Token de 2 horas, sem refresh token no MVP
+**O quê:** validade de 2h; ao expirar, o usuário faz login de novo. Sair = o front descarta o token.
+**Por quê:** simplicidade. **Limitação conhecida:** um token roubado vale até expirar (não há lista de tokens revogados). Refresh token e revogação ficam para depois do MVP.
+
+### D37 — Login não revela quais e-mails têm conta
+**O quê:** e-mail inexistente, senha errada e conta só-Google dão a mesma resposta (401, "E-mail ou senha inválidos."). Quando o e-mail não existe, a senha é conferida contra um hash fictício, para a resposta demorar o mesmo tempo.
+**Por quê:** evita que alguém descubra contas testando e-mails (pela mensagem ou pelo tempo de resposta). **Limitação aceita:** o cadastro responde 409 para e-mail já usado; esconder isso exigiria confirmação por e-mail, fora do MVP.
+
+### D38 — Senha entre 8 caracteres e 72 bytes
+**Por quê:** o BCrypt ignora o que passa de 72 bytes — duas senhas diferentes depois disso virariam iguais. O limite é conferido em bytes (letra acentuada ocupa 2).
+
+### D39 — Erros no padrão RFC 9457 (ProblemDetail)
+**O quê:** todo erro responde `application/problem+json` com `status`, `title` e `detail` em português; erros de validação trazem `campos` (qual campo falhou e por quê). Erro inesperado vira 500 genérico, com o detalhe só no log. Exceções de negócio herdam de `ExcecaoDeNegocio`, que define o status HTTP.
+**Por quê:** formato padrão que o front trata num lugar só, sem vazar detalhes internos (stack trace, SQL).
+
+### D40 — Organização e nomes do código Java
+**O quê:** pacotes por funcionalidade (`autenticacao`, `usuario`, `seguranca`, `erro`, `demo`), não por camada. Classes em português com sufixo do papel: `...Controlador`, `...Servico`, `...Repositorio`, `...Requisicao`, `...Resposta`, `...Excecao`. Métodos de repositório seguem a convenção do Spring Data (`findByEmail`), que é obrigatória para ele gerar a consulta.
+**Por quê:** tudo de uma funcionalidade fica junto; os nomes seguem a regra de idioma do projeto.
+
+### D41 — Testes de integração com perfil "teste"
+**O quê:** `@ActiveProfiles("teste")` usa `src/test/resources/application-teste.yml`, com uma chave JWT exclusiva de testes e o login de demo desligado. Os testes HTTP (MockMvc) rodam com `@Transactional`: tudo é desfeito no final.
+**Por quê:** os testes não dependem do `JWT_SEGREDO` do `.env` nem deixam lixo no banco.

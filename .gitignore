@@ -60,3 +60,6 @@ desktop.ini
 
 # ===== Claude Code (configurações locais) =====
 .claude/settings.local.json
+
+# ===== Cliente HTTP do IntelliJ (senhas locais) =====
+http-client.private.env.json

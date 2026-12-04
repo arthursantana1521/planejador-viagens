@@ -99,6 +99,12 @@ Histórico detalhado em `docs/decisoes.md`.
 - Conecta como `PLANEJADOR_APP`; `ddl-auto: validate` — o Hibernate nunca cria nem altera tabelas. Mudança de estrutura é sempre em `banco/`.
 - `ConexaoBancoTests` e outros testes com `@SpringBootTest` são de integração: precisam do Oracle rodando e do `.env`.
 - Login: fase 1 e-mail/senha + JWT; fase 2 Google (mesmo JWT). Ver D30/D31.
+- Pacotes por funcionalidade; classes com sufixo em português: `Controlador`, `Servico`, `Repositorio`, `Requisicao`, `Resposta`, `Excecao` (D40). DTOs como `record`.
+- Camadas: controlador → serviço → repositório (controlador nunca acessa repositório).
+- JWT (HS256, `JWT_SEGREDO`) só identifica o usuário (`sub` = ID). Papéis são por viagem e consultados em PARTICIPANTE a cada requisição, nunca guardados no token (D35).
+- Erros: lançar subclasse de `ExcecaoDeNegocio`; o `TratadorErros` responde no padrão ProblemDetail (D39). Nunca expor detalhe interno na mensagem.
+- Records com senha sobrescrevem `toString()` para não vazar a senha em log.
+- Testes de integração usam `@ActiveProfiles("teste")`; os de HTTP usam MockMvc + `@Transactional` (nada fica no banco).
 
 ## Regras de portabilidade do banco
 - Código específico do Oracle só nos scripts `.sql`/packages, nunca espalhado no Java.

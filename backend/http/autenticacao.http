@@ -1,0 +1,36 @@
+# Requisições de teste manual da autenticação (cliente HTTP do IntelliJ).
+# Antes: suba a API e escolha o ambiente "local" no seletor do topo deste arquivo.
+# A senha da demo vem de http-client.private.env.json (fora do git).
+
+### 1. Login com usuário de demonstração (Ana) — guarda o token para as próximas
+POST {{base}}/api/autenticacao/login
+Content-Type: application/json
+
+{"email": "ana.souza@example.com", "senha": "{{demoSenha}}"}
+
+> {% client.global.set("token", response.body.token); %}
+
+### 2. Usuário atual (usa o token do login acima) — esperado 200
+GET {{base}}/api/usuarios/atual
+Authorization: Bearer {{token}}
+
+### 3. Sem token — esperado 401
+GET {{base}}/api/usuarios/atual
+
+### 4. Senha errada — esperado 401 com "E-mail ou senha inválidos."
+POST {{base}}/api/autenticacao/login
+Content-Type: application/json
+
+{"email": "ana.souza@example.com", "senha": "senha-errada-123"}
+
+### 5. E-mail que não existe — esperado a MESMA resposta do item 4
+POST {{base}}/api/autenticacao/login
+Content-Type: application/json
+
+{"email": "ninguem@example.com", "senha": "senha-errada-123"}
+
+### 6. Cadastro inválido — esperado 400 com a lista de campos
+POST {{base}}/api/autenticacao/cadastro
+Content-Type: application/json
+
+{"nome": "", "email": "sem-arroba", "senha": "123"}

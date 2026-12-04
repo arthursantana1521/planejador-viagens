@@ -175,6 +175,62 @@ Status: ⬜ não estudado · 🟨 estudando · ✅ entendi
 - **Onde:** `application.yml` (seção `management`).
 - **Estudar:** quais endpoints existem e por que não expor todos (`env`, `heapdump` vazam segredos).
 
+## Back-end (Etapa 5a — autenticação)
+
+### ⬜ Spring Security: cadeia de filtros e API sem sessão
+- **O que é:** toda requisição passa por uma sequência de filtros antes de chegar no controlador. Um deles lê o cabeçalho `Authorization: Bearer <token>`, valida o token e diz "quem é o usuário" para o resto da aplicação.
+- **Por quê:** proteger todas as rotas, menos cadastro, login e health. "Sem sessão" (`STATELESS`) = o servidor não guarda nada entre requisições; o token carrega a identidade.
+- **Onde:** `seguranca/ConfiguracaoSeguranca.java`.
+- **Estudar:** `SecurityFilterChain`, `authorizeHttpRequests`, 401 x 403, por que CSRF só importa com cookie, `@AuthenticationPrincipal`.
+
+### ⬜ JWT (JSON Web Token)
+- **O que é:** texto em três partes `cabecalho.dados.assinatura` (Base64). Os dados são **legíveis por qualquer um** (não são criptografados); a assinatura só garante que ninguém alterou.
+- **Por quê:** o login devolve um token que o front manda em toda requisição. Guardamos só o ID (`sub`) e o e-mail — nada sigiloso.
+- **Onde:** `autenticacao/TokenServico.java`; validação na `ConfiguracaoSeguranca`.
+- **Estudar:** claims `sub`, `iss`, `exp`, `iat`; HS256 (uma chave) x RS256 (par de chaves); por que não colocar dados sensíveis no token; cole um token em jwt.io para ver o conteúdo; refresh token e revogação.
+
+### ⬜ BCrypt e armazenamento de senha
+- **O que é:** função de hash lenta de propósito, com "sal" aleatório: a mesma senha gera hashes diferentes, e testar bilhões de senhas fica caro.
+- **Por quê:** o banco nunca guarda a senha, só o hash. Limite de 72 bytes da senha.
+- **Onde:** `ConfiguracaoSeguranca.codificadorDeSenha()`, `AutenticacaoServico`.
+- **Estudar:** hash x criptografia; sal; fator de custo; por que MD5/SHA-256 puros são ruins para senha; Argon2.
+
+### ⬜ Enumeração de usuários e ataque por tempo de resposta
+- **O que é:** descobrir quais e-mails têm conta pela mensagem de erro ou por quanto tempo o login demora para responder.
+- **Por quê:** o login responde igual e demora o mesmo em todos os casos (hash fictício).
+- **Onde:** `AutenticacaoServico.entrar`.
+- **Estudar:** OWASP "Authentication Cheat Sheet"; limite de tentativas (rate limiting), que ainda não temos.
+
+### ⬜ Bean Validation (`@Valid`, `@NotBlank`, `@Size`, `@Pattern`)
+- **O que é:** regras de validação declaradas nos campos do DTO; o Spring confere antes de chamar o método do controlador.
+- **Por quê:** dados inválidos voltam como 400 com o campo e o motivo, sem chegar no banco.
+- **Onde:** `CadastroRequisicao`, `LoginRequisicao`, `TratadorErros.handleMethodArgumentNotValid`.
+- **Estudar:** anotações disponíveis; validação customizada; grupos de validação.
+
+### ⬜ Respostas de erro padronizadas (ProblemDetail, RFC 9457) e `@RestControllerAdvice`
+- **O que é:** um formato padrão de erro em JSON e um lugar central que transforma exceções em respostas.
+- **Por quê:** o front trata todos os erros do mesmo jeito; nada interno (SQL, stack trace) vaza.
+- **Onde:** pacote `erro/`.
+- **Estudar:** `@ExceptionHandler`, `ResponseEntityExceptionHandler`, códigos HTTP 400/401/403/404/409/500.
+
+### ⬜ Testes unitários com Mockito
+- **O que é:** testar uma classe isolada, trocando as dependências (repositório, gerador de token) por "dublês" controlados (`@Mock`, `when(...).thenReturn(...)`, `verify(...)`).
+- **Por quê:** testar as regras do `AutenticacaoServico` sem banco, em milissegundos.
+- **Onde:** `AutenticacaoServicoTests`, `InicializadorSenhaDemoTests`.
+- **Estudar:** mock x stub x spy; `ArgumentCaptor`; quando NÃO usar mock (testar contra o banco real).
+
+### ⬜ Testes de integração com MockMvc e `@Transactional`
+- **O que é:** simula requisições HTTP passando pela aplicação inteira (segurança, validação, banco real), sem subir servidor de verdade. `@Transactional` no teste desfaz tudo no final.
+- **Por quê:** prova que as peças funcionam juntas: cadastro → token → rota protegida.
+- **Onde:** `AutenticacaoIntegracaoTests`.
+- **Estudar:** `@SpringBootTest`, `jsonPath`, perfis (`@ActiveProfiles`), Testcontainers como alternativa ao banco local.
+
+### ⬜ `@ConfigurationProperties` com `record`
+- **O que é:** junta uma seção do `application.yml` num objeto tipado, validado ao subir.
+- **Por quê:** a API se recusa a subir sem `JWT_SEGREDO` ou com uma chave curta — erro claro na hora, não um bug depois.
+- **Onde:** `PropriedadesJwt`, `PropriedadesDemo`.
+- **Estudar:** `@ConfigurationPropertiesScan`; relaxed binding (`dominio-email` → `dominioEmail`).
+
 ## Administração e scripts
 
 ### ⬜ Usuário com privilégio mínimo, quota e PDB
